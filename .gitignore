@@ -1,0 +1,11 @@
+# Databases hold visitors' names and emails, so never upload them
+*.db
+*.db-journal
+
+# Files Python makes by itself
+__pycache__/
+.venv/
+
+# My earlier practice versions
+ticket.py
+ticket_simple.py

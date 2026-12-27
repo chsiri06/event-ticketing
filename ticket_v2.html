@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Event Ticketing</title>
+<style>
+  /* Change these six colours to restyle the whole page */
+  :root { --marigold: #ffb81c; --pink: #ff9dbb; --ink: #2b1245;
+          --paper: #fff; --green: #006b4f; --red: #c81e3a; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--marigold); color: var(--ink);
+         font: 17px/1.45 Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif; }
+  h1, h2, .big { font-stretch: condensed; font-weight: 700; line-height: 1.02; margin: 0;
+         font-family: Bahnschrift, "DIN Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+         overflow-wrap: anywhere; }
+  h1 { font-size: clamp(42px, 7vw, 78px); }
+  h2 { font-size: 30px; margin-bottom: 14px; }
+  p { margin: 0 0 10px; }
+  a { color: inherit; }
+  header, .view { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+  header { display: flex; flex-wrap: wrap; gap: 4px 28px; padding-top: 22px; }
+  header a { font-weight: 700; text-decoration: none; padding: 6px 0; border-bottom: 3px solid transparent; }
+  header a.here { border-color: var(--ink); }
+  .view { padding-top: 40px; padding-bottom: 72px; }
+
+  input, select, button { font: inherit; color: inherit; border-radius: 4px; padding: 10px 13px; }
+  input, select { background: var(--paper); border: 2px solid var(--ink); width: 100%; min-width: 0; }
+  button { background: var(--ink); color: #fff; border: 2px solid var(--ink); font-weight: 700; cursor: pointer; }
+  button:hover { background: #47236d; }
+  button.plain { background: none; color: inherit; border-color: currentColor; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+  label { display: block; }
+  .note { min-height: 25px; margin: 10px 0 0; font-weight: 700; }
+  .bad { color: #8c0d25; }
+  .split { display: grid; grid-template-columns: 7fr 5fr; gap: 56px; align-items: start; }
+  .split > * { min-width: 0; }
+
+  /* Events list */
+  #events { margin-top: 44px; border-top: 2px solid var(--ink); }
+  .event { display: grid; grid-template-columns: 92px 1fr auto; gap: 4px 24px; align-items: center;
+           padding: 20px 0; border-bottom: 2px solid var(--ink); text-decoration: none; }
+  .event .big { font-size: 34px; }
+  .event .day { font-size: 46px; line-height: .9; }
+  .event span { display: block; }
+  .event > :last-child { text-align: right; }
+  a.event:hover .name { text-decoration: underline; text-decoration-thickness: 3px; }
+
+  /* Seat map */
+  .facts { margin: 14px 0 32px; }
+  .map { overflow-x: auto; padding: 4px 4px 12px; }
+  .stage { background: var(--ink); color: #fff; text-align: center; padding: 6px; font-weight: 700;
+           border-radius: 4px 4px 50% 50% / 4px 4px 14px 14px; margin-bottom: 22px; }
+  .plan { width: max-content; min-width: 260px; }
+  .line { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .line b { width: 22px; }
+  .seat { width: 34px; height: 34px; flex: none; padding: 0; font-size: 14px; display: grid; place-items: center;
+          border: 2px solid var(--ink); border-radius: 9px 9px 3px 3px; background: var(--paper);
+          color: var(--ink); font-weight: 700; }
+  .seat.aisle { margin-right: 26px; }
+  .seat.vip { background: var(--pink); }
+  button.seat:hover { background: var(--ink); color: #fff; }
+  .seat.locked { background: repeating-linear-gradient(135deg, var(--ink) 0 3px, var(--marigold) 3px 8px);
+                 color: transparent; }
+  .seat.booked { background: var(--ink); color: transparent; }
+  .seat.blocked { visibility: hidden; }
+  .seat.mine, button.seat.mine:hover { background: var(--green); color: #fff; }
+  button.seat:disabled { cursor: not-allowed; }
+  .key { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 18px; }
+  .key span { display: flex; align-items: center; gap: 8px; }
+  .key .seat { width: 22px; height: 22px; border-radius: 6px 6px 2px 2px; }
+
+  /* The ticket: two pieces of paper with a tear line */
+  .ticket { max-width: 460px; }
+  .piece { background: var(--pink); padding: 28px 26px;
+           -webkit-mask: radial-gradient(circle 15px at 0 var(--y), #0000 97%, #000),
+                         radial-gradient(circle 15px at 100% var(--y), #0000 97%, #000);
+           -webkit-mask-composite: source-in;
+           mask: radial-gradient(circle 15px at 0 var(--y), #0000 97%, #000),
+                 radial-gradient(circle 15px at 100% var(--y), #0000 97%, #000);
+           mask-composite: intersect; }
+  .top { --y: 100%; border-radius: 10px 10px 0 0; }
+  .stub { --y: 0; border-radius: 0 0 10px 10px; border-top: 3px dashed var(--ink); }
+  .ticket .big { font-size: 46px; margin: 2px 0 14px; }
+  .ticket form { display: grid; gap: 12px; }
+  .ticket.off .stub { transform: translate(6px, 14px) rotate(3deg); }
+  #m-qr { display: block; width: 230px; max-width: 100%; border-radius: 6px; margin-bottom: 14px;
+          image-rendering: pixelated; }
+  .code { overflow-wrap: anywhere; font-size: 15px; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+
+  /* Organiser */
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .wide { grid-column: 1 / -1; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 36px; }
+  #door { background: var(--ink); color: #fff; padding: 26px; border-radius: 6px; margin-bottom: 48px;
+          display: grid; grid-template-columns: 5fr 7fr; gap: 16px 40px; align-items: end; }
+  #door.yes { background: var(--green); }  #door.no { background: var(--red); }
+  #door .big { font-size: 38px; }
+  #door form div { display: flex; gap: 10px; margin-top: 6px; }
+  #door input { color: var(--ink); }
+  #door button { background: var(--marigold); border-color: var(--marigold); color: var(--ink); white-space: nowrap; }
+  #door :focus-visible { outline-color: #fff; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 10px 18px 10px 0; border-bottom: 2px solid var(--ink); white-space: nowrap; }
+  section { margin-bottom: 56px; }
+
+  @media (max-width: 860px) {
+    .split, #door { grid-template-columns: 1fr; gap: 36px; }
+    #door { gap: 16px; }
+  }
+  @media (max-width: 560px) {
+    .grid { grid-template-columns: 1fr; }
+    .event { grid-template-columns: 62px 1fr; gap: 4px 16px; }
+    .event > :last-child { grid-column: 2; text-align: left; }
+    .event .big { font-size: 27px; }
+  }
+</style></head><body>
+
+<header>
+  <a href="#/">Events</a><a href="#/ticket">My ticket</a><a href="#/organiser">Organiser</a>
+</header>
+
+<!-- STUDENT: all events -->
+<main class="view" id="home" hidden>
+  <h1>Pick an event,<br>take a seat</h1>
+  <div id="events"></div>
+</main>
+
+<!-- STUDENT: one event with its seat map -->
+<main class="view" id="event" hidden>
+  <h1 id="e-name"></h1>
+  <div class="facts" id="e-facts"></div>
+  <div class="split">
+    <div>
+      <div class="map"><div class="plan" id="e-map"></div></div>
+      <div class="key" id="e-key"></div>
+    </div>
+    <div class="ticket">
+      <div class="piece top">
+        <span id="t-label">Your seat</span>
+        <p class="big" id="t-seat">Choose a seat</p>
+        <p id="t-help">Tap any open seat. It stays yours for 10 minutes while you pay.</p>
+        <form id="pay" hidden>
+          <label>Your name <input name="name" autocomplete="name" required></label>
+          <label>Email <input name="email" type="email" autocomplete="email" required></label>
+          <button id="pay-button"></button>
+        </form>
+        <p class="note bad" id="pay-note" role="status"></p>
+      </div>
+      <div class="piece stub">
+        <span id="t-time-label">Price</span>
+        <p class="big" id="t-time" style="margin:0"></p>
+        <button class="plain" id="release" type="button" style="margin-top:14px" hidden>Release this seat</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- STUDENT: my ticket -->
+<main class="view" id="ticket" hidden>
+  <h1>My ticket</h1>
+  <form id="find" style="max-width:460px;margin:28px 0">
+    <label for="find-code">Ticket code</label>
+    <input id="find-code" name="code" autocomplete="off" required style="margin:6px 0 12px">
+    <button>Show ticket</button>
+    <p class="note" id="find-note" role="status"></p>
+  </form>
+  <div class="ticket" id="my" hidden>
+    <div class="piece top">
+      <span id="m-event-label">Ticket for</span><p class="big" id="m-event"></p>
+      <div id="m-facts"></div>
+    </div>
+    <div class="piece stub">
+      <span id="m-state"></span><p class="big" id="m-seat" style="margin:0 0 10px"></p>
+      <img id="m-qr" alt="QR code of your ticket" hidden>
+      <p id="m-qr-note" hidden></p>
+      <p class="code" id="m-code"></p>
+      <div class="buttons">
+        <button id="copy" type="button">Copy code</button>
+        <button id="cancel" class="plain" type="button">Cancel ticket</button>
+      </div>
+      <p id="m-rule" style="margin:14px 0 0"></p>
+    </div>
+  </div>
+</main>
+
+<!-- ORGANISER: log in or register -->
+<main class="view" id="login" hidden>
+  <h1>Organiser</h1>
+  <div class="split" style="margin-top:36px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
+    <form id="login-form"><h2>Log in</h2><div class="grid">
+      <label class="wide">Email <input name="email" type="email" autocomplete="username" required></label>
+      <label class="wide">Password <input name="password" type="password" autocomplete="current-password" required></label>
+      </div><p class="buttons"><button>Log in</button></p><p class="note bad" role="status"></p></form>
+    <form id="register-form"><h2>Create an account</h2><div class="grid">
+      <label class="wide">Your name or college <input name="name" required></label>
+      <label class="wide">Email <input name="email" type="email" autocomplete="username" required></label>
+      <label class="wide">Password (at least 8 characters)
+        <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+      </div><p class="buttons"><button>Create account</button></p><p class="note bad" role="status"></p></form>
+  </div>
+</main>
+
+<!-- ORGANISER: dashboard -->
+<main class="view" id="organiser" hidden>
+  <div class="bar"><h1 id="o-name"></h1><button class="plain" id="logout" type="button">Log out</button></div>
+
+  <div id="door">
+    <p class="big" id="door-text" role="status">At the door</p>
+    <form id="checkin"><label for="door-code">Ticket code</label>
+      <div><input id="door-code" name="code" autocomplete="off" required><button>Check in</button></div></form>
+  </div>
+
+  <section><h2>Your events</h2><div class="scroll" id="o-events"></div></section>
+  <section id="o-visitors" hidden><h2 id="v-title"></h2><div class="scroll" id="v-list"></div></section>
+
+  <section><h2>Add an event</h2>
+    <div class="split">
+      <form id="add"><div class="grid">
+        <label class="wide">Event name <input name="name" required></label>
+        <label>Starts <input name="starts_at" type="datetime-local" required></label>
+        <label>Ends <input name="ends_at" type="datetime-local" required></label>
+        <label class="wide" id="saved-label" hidden>Use a saved venue
+          <select id="saved"></select></label>
+        <label>Venue <input name="venue" placeholder="Main Auditorium" required></label>
+        <label>Address <input name="address"></label>
+        <label class="wide">Google Maps link (optional)
+          <input name="map_link" type="url" placeholder="https://maps.google.com/..."></label>
+        <label>Rows <input name="row_count" type="number" min="1" max="26" value="5" required></label>
+        <label>Seats in each row <input name="per_row" type="number" min="1" max="30" value="10" required></label>
+        <label>Aisle after seat (0 for none)
+          <input name="aisle_after" type="number" min="0" max="30" value="5" required></label>
+        <label>Seats that can't be used <input name="blocked" placeholder="E1, E2"></label>
+        <label>VIP rows from the front <input name="vip_rows" type="number" min="0" max="26" value="1" required></label>
+        <label>VIP price (₹) <input name="vip_price" type="number" min="0" max="100000" value="300" required></label>
+        <label>General price (₹) <input name="price" type="number" min="0" max="100000" value="100" required></label>
+        <label>Can cancel until (hours before)
+          <input name="cancel_hours" type="number" min="0" max="720" value="24" required></label>
+      </div><p class="buttons"><button>Publish event</button></p>
+      <p class="note" id="add-note" role="status"></p></form>
+      <div><p><b>Preview.</b> Compare it with the real hall.</p>
+        <div class="map"><div class="plan" id="preview"></div></div><p id="preview-count"></p></div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------- Small helpers ----------
+const $ = id => document.getElementById(id);
+const rupees = n => n === 0 ? "Free" : "₹" + n.toLocaleString("en-IN");
+const when = t => new Date(t).toLocaleString("en-IN",
+  {weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit"});
+const fields = form => Object.fromEntries(new FormData(form));
+
+// Make an HTML element. textContent keeps typed text safe (it never runs as code).
+function make(tag, text, className) {
+  const element = document.createElement(tag);
+  if (text !== undefined) element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+// Talk to Python. With data it sends (POST), without data it only reads (GET).
+async function ask(path, data) {
+  try {
+    const reply = await fetch("/api/" + path, data && {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+    const body = await reply.json();
+    return {ok: reply.ok, status: reply.status, body, message: body && body.message};
+  } catch {
+    return {ok: false, status: 0, message: "Can't reach the server. Is it still running?"};
+  }
+}
+
+// Remember small things in this browser tab, so a refresh doesn't lose them.
+function remember(key, value) {
+  try { value ? sessionStorage.setItem(key, JSON.stringify(value)) : sessionStorage.removeItem(key); } catch {}
+}
+function recall(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)); } catch { return null; }
+}
+
+// Used by both the real seat map and the organiser's preview.
+function drawPlan(box, seats, aisleAfter, makeSeat) {
+  box.replaceChildren(make("div", "Stage", "stage"));
+  let line, row;
+  for (const seat of seats) {
+    if (seat.row !== row) {
+      row = seat.row;
+      line = make("div", undefined, "line");
+      line.append(make("b", row));
+      box.append(line);
+    }
+    const chair = makeSeat(seat);
+    if (seat.number === aisleAfter) chair.classList.add("aisle");
+    line.append(chair);
+  }
+}
+
+// ---------- Moving between pages ----------
+async function show() {
+  const [, page, id] = location.hash.split("/");
+  for (const view of document.querySelectorAll(".view")) view.hidden = true;
+  for (const link of document.querySelectorAll("header a"))
+    link.classList.toggle("here", link.getAttribute("href") === "#/" + (page === "event" ? "" : page || ""));
+  event = null;
+  if (page === "event") await openEvent(id);
+  else if (page === "ticket") openTicket();
+  else if (page === "organiser") await openOrganiser();
+  else await openHome();
+}
+window.addEventListener("hashchange", () => { scrollTo(0, 0); show(); });
+
+// ---------- All events ----------
+async function openHome() {
+  $("home").hidden = false;
+  const answer = await ask("events");
+  $("events").replaceChildren();
+  if (!answer.ok) return $("events").append(make("p", answer.message, "note bad"));
+  if (!answer.body.length)
+    $("events").append(make("p", "No upcoming events. Organisers can add one from the Organiser page.", "note"));
+  for (const e of answer.body) {
+    const start = new Date(e.starts_at);
+    const row = make("a", undefined, "event");
+    row.href = "#/event/" + e.id;
+    const date = make("div"), info = make("div"), price = make("div");
+    date.append(make("span", start.getDate(), "big day"),
+      make("span", start.toLocaleString("en-IN", {month: "short", year: "numeric"})));
+    info.append(make("span", e.name, "big name"),
+      make("span", e.venue + ", " + start.toLocaleString("en-IN", {hour: "numeric", minute: "2-digit"})));
+    price.append(make("b", e.lowest_price ? "From " + rupees(e.lowest_price) : "Free seats"),
+      make("span", e.seats_left ? e.seats_left + " seats left" : "No open seats"));
+    row.append(date, info, price);
+    $("events").append(row);
+  }
+}
+
+// ---------- One event: choose a seat, lock it, pay ----------
+let event = null;                 // the event on screen
+let chairs = {};                  // seat id -> its button
+let mine = recall("lock");        // the seat I locked: {event, seat, lock, until}
+
+async function openEvent(id) {
+  const answer = await ask("event?id=" + encodeURIComponent(id));
+  $("event").hidden = false;
+  if (!answer.ok) { $("e-name").textContent = answer.message; return; }
+  event = answer.body;
+  $("e-name").textContent = event.name;
+  $("e-facts").replaceChildren(make("p", when(event.starts_at) + " to " + when(event.ends_at)),
+    make("p", event.address ? event.venue + ", " + event.address : event.venue));
+  if (event.map_link) {
+    const link = make("a", "Get directions");
+    link.href = event.map_link; link.target = "_blank"; link.rel = "noopener";
+    $("e-facts").append(link);
+  }
+  chairs = {};
+  drawPlan($("e-map"), event.seats, event.aisle_after, seat => {
+    const button = make("button", seat.number);
+    button.onclick = () => lockSeat(seat);
+    return chairs[seat.id] = button;
+  });
+  $("e-key").replaceChildren();
+  for (const [style, words] of [["", "General"], ["vip", "VIP"], ["mine", "Yours"], ["locked", "Locked"], ["booked", "Booked"]]) {
+    if (style === "vip" && !event.seats.some(s => s.kind === "VIP")) continue;
+    const item = make("span");
+    item.append(make("i", undefined, "seat " + style), words);
+    $("e-key").append(item);
+  }
+  $("pay-note").textContent = "";
+  colourSeats();
+  drawChoice();
+}
+
+function isMine(seat) { return mine && mine.seat.id === seat.id && mine.until > Date.now(); }
+
+function colourSeats() {
+  for (const seat of event.seats) {
+    const button = chairs[seat.id], state = isMine(seat) ? "mine" : seat.state;
+    button.className = "seat " + state + (seat.kind === "VIP" && state === "free" ? " vip" : "")
+      + (seat.number === event.aisle_after ? " aisle" : "");
+    button.disabled = state !== "free" || !event.open;
+    button.setAttribute("aria-label", `Seat ${seat.row}${seat.number}, ${seat.kind}, ${rupees(seat.price)}, ${state}`);
+  }
+}
+
+function drawChoice() {
+  const here = mine && event && mine.event === event.id;
+  $("pay").hidden = $("release").hidden = !here;
+  $("t-help").hidden = !!here;
+  $("t-label").textContent = here ? mine.seat.kind + " seat" : "Your seat";
+  $("t-seat").textContent = here ? mine.seat.row + mine.seat.number : event.open ? "Choose a seat" : "Booking is closed";
+  $("t-time-label").textContent = here ? "Locked for you" : "Price";
+  if (here) $("pay-button").textContent = mine.seat.price ? `Pay ${rupees(mine.seat.price)} (demo)` : "Book free seat";
+  else {
+    const prices = [...new Set(event.seats.map(s => s.price))].sort((a, b) => a - b);
+    $("t-time").textContent = prices.map(rupees).join(" or ");
+  }
+  tick();
+}
+
+async function lockSeat(seat) {
+  const answer = await ask("lock", {seat_id: seat.id, old_lock: mine && mine.lock});
+  $("pay-note").textContent = answer.ok ? "" : answer.message;
+  if (answer.ok) {
+    mine = {event: event.id, seat, lock: answer.body.lock, until: Date.now() + answer.body.seconds * 1000};
+    remember("lock", mine);
+  }
+  await refreshSeats();
+  drawChoice();
+}
+
+function forgetLock(message) {
+  mine = null;
+  remember("lock", null);
+  if (event) { $("pay-note").textContent = message || ""; drawChoice(); refreshSeats(); }
+}
+
+async function refreshSeats() {
+  if (!event) return;
+  const id = event.id, answer = await ask("event?id=" + id);
+  if (!answer.ok || !event || event.id !== id) return;
+  event.seats = answer.body.seats;
+  event.open = answer.body.open;
+  colourSeats();
+}
+
+// The countdown clock.
+function tick() {
+  if (!mine) return;
+  const left = Math.ceil((mine.until - Date.now()) / 1000);
+  if (left <= 0) return forgetLock("Your time ran out, so the seat is open again. Choose a seat.");
+  if (event && mine.event === event.id)
+    $("t-time").textContent = Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0");
+}
+setInterval(tick, 1000);
+setInterval(refreshSeats, 4000);     // see what other people are choosing
+
+$("release").onclick = async () => { await ask("unlock", {lock: mine.lock}); forgetLock(); };
+
+$("pay").onsubmit = async submit => {
+  submit.preventDefault();           // don't reload the page
+  if (!mine) return;
+  const answer = await ask("pay", {...fields(submit.target), lock: mine.lock});
+  if (!answer.ok) {
+    if (answer.status === 409) return forgetLock(answer.message);
+    $("pay-note").textContent = answer.message;
+    return;
+  }
+  mine = null;
+  remember("lock", null);
+  remember("code", answer.body.code);
+  submit.target.reset();
+  location.hash = "#/ticket";
+};
+
+// ---------- My ticket ----------
+let sure = false;                    // cancel needs two clicks
+
+function openTicket() {
+  $("ticket").hidden = false;
+  $("my").hidden = true;
+  $("find-note").textContent = "";
+  $("find-code").value = recall("code") || "";
+  if ($("find-code").value) findTicket();
+}
+
+async function findTicket() {
+  const code = $("find-code").value.trim();
+  const answer = await ask("ticket", {code}), t = answer.body;
+  $("my").hidden = !answer.ok;
+  $("find-note").textContent = answer.ok ? "" : answer.message;
+  $("find-note").className = "note bad";
+  if (!answer.ok) return;
+  remember("code", code);
+  sure = false;
+  $("m-event").textContent = t.event;
+  $("m-facts").replaceChildren(make("p", when(t.starts_at)),
+    make("p", t.address ? t.venue + ", " + t.address : t.venue), make("p", t.name + ", " + t.email));
+  $("m-state").textContent = t.cancelled_at ? "Cancelled" : t.used_at ? "Checked in" : t.kind + " seat, " + rupees(t.price);
+  $("m-seat").textContent = t.seat;
+  $("m-code").textContent = code;
+  $("my").classList.toggle("off", !!(t.used_at || t.cancelled_at));
+  $("copy").textContent = "Copy code";
+  $("copy").hidden = !!t.cancelled_at;
+  $("cancel").hidden = !t.can_cancel;
+  $("cancel").textContent = "Cancel ticket";
+  $("m-rule").textContent = t.can_cancel ? "You can cancel until " + when(t.cancel_before) + "."
+    : t.cancelled_at ? "The seat is open for someone else." : "This ticket can't be cancelled now.";
+  await drawQr(code, !t.used_at && !t.cancelled_at);
+}
+
+// Only a ticket that can still be used gets a QR code.
+async function drawQr(code, usable) {
+  $("m-qr").hidden = $("m-qr-note").hidden = true;
+  if (!usable) return;
+  const answer = await ask("qr", {code});
+  if (answer.ok) $("m-qr").src = answer.body.picture;
+  else $("m-qr-note").textContent = answer.message;
+  $(answer.ok ? "m-qr" : "m-qr-note").hidden = false;
+}
+
+$("find").onsubmit = submit => { submit.preventDefault(); findTicket(); };
+$("copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("m-code").textContent); $("copy").textContent = "Copied"; }
+  catch { $("find-code").select(); }  // if blocked, select it for Ctrl + C
+};
+$("cancel").onclick = async () => {
+  if (!sure) { sure = true; $("cancel").textContent = "Yes, cancel it"; return; }
+  const answer = await ask("cancel", {code: $("m-code").textContent});
+  await findTicket();
+  if (!answer.ok) $("find-note").textContent = answer.message;
+};
+
+// ---------- Organiser: log in, register ----------
+for (const [id, path] of [["login-form", "login"], ["register-form", "register"]]) {
+  $(id).onsubmit = async submit => {
+    submit.preventDefault();
+    const form = submit.target, answer = await ask(path, fields(form));
+    form.querySelector(".note").textContent = answer.ok ? "" : answer.message;
+    if (answer.ok) { form.reset(); show(); }
+  };
+}
+$("logout").onclick = async () => { await ask("logout", {}); show(); };
+
+// ---------- Organiser: dashboard ----------
+let venues = [];
+
+async function openOrganiser() {
+  const me = await ask("me");
+  $(me.body && me.ok ? "organiser" : "login").hidden = false;
+  if (!me.ok || !me.body) return;
+  $("o-name").textContent = me.body.name;
+  $("o-visitors").hidden = true;
+  $("door").className = "";
+  $("door-text").textContent = "At the door";
+  drawPreview();
+  await loadDashboard();
+}
+
+function table(box, headings, rows) {
+  const t = make("table"), head = make("tr");
+  for (const h of headings) head.append(make("th", h));
+  t.append(head);
+  for (const cells of rows) {
+    const line = make("tr");
+    for (const cell of cells) {
+      const td = make("td");
+      td.append(cell);                // text stays text here, too
+      line.append(td);
+    }
+    t.append(line);
+  }
+  box.replaceChildren(t);
+}
+
+async function loadDashboard() {
+  const answer = await ask("dashboard");
+  if (!answer.ok) return $("o-events").replaceChildren(make("p", answer.message, "bad"));
+  const {events} = answer.body;
+  venues = answer.body.venues;
+  if (!events.length) $("o-events").replaceChildren(make("p", "No events yet. Add your first one below."));
+  else table($("o-events"), ["Event", "Starts", "Sold", "Arrived", "Total (demo)", ""], events.map(e => {
+    const button = make("button", "Visitors", "plain");
+    button.onclick = () => openVisitors(e);
+    return [e.name, when(e.starts_at), `${e.sold} of ${e.seats}`, e.arrived, "₹" + e.money.toLocaleString("en-IN"), button];
+  }));
+  $("saved-label").hidden = !venues.length;
+  $("saved").replaceChildren(new Option("Enter a new venue", ""), ...venues.map((v, i) => new Option(v.venue, i)));
+}
+
+let listed = null;                    // the event whose visitors are on screen
+async function openVisitors(e) {
+  listed = e;
+  const answer = await ask("visitors?id=" + e.id);
+  $("o-visitors").hidden = false;
+  $("v-title").textContent = "Visitors for " + e.name;
+  if (!answer.ok) return $("v-list").replaceChildren(make("p", answer.message, "bad"));
+  if (!answer.body.length) return $("v-list").replaceChildren(make("p", "No bookings yet."));
+  table($("v-list"), ["Name", "Email", "Seat", "Paid (demo)", "Booked", "Status"], answer.body.map(v =>
+    [v.name, v.email, v.seat + " " + v.kind, rupees(v.price), when(v.booked_at),
+     v.cancelled_at ? "Cancelled" : v.used_at ? "Arrived " + when(v.used_at) : "Not arrived"]));
+}
+
+$("checkin").onsubmit = async submit => {
+  submit.preventDefault();
+  const answer = await ask("checkin", fields(submit.target));
+  $("door").className = answer.ok ? "yes" : "no";
+  $("door-text").textContent = answer.message;
+  if (answer.ok) {
+    submit.target.reset();
+    await loadDashboard();
+    if (listed && !$("o-visitors").hidden) openVisitors(listed);
+  }
+};
+
+// ---------- Organiser: add an event ----------
+function drawPreview() {
+  const d = fields($("add"));
+  const rows = Math.min(+d.row_count || 0, 26), each = Math.min(+d.per_row || 0, 30);
+  const blocked = new Set(d.blocked.toUpperCase().split(/[ ,]+/));
+  const seats = [];
+  for (let r = 0; r < rows; r++)
+    for (let n = 1; n <= each; n++)
+      seats.push({row: String.fromCharCode(65 + r), number: n, vip: r < +d.vip_rows});
+  const bad = seats.filter(s => blocked.has(s.row + s.number));
+  drawPlan($("preview"), seats, +d.aisle_after, s =>
+    make("span", s.number, "seat" + (s.vip ? " vip" : "") + (bad.includes(s) ? " blocked" : "")));
+  $("preview-count").textContent = seats.length - bad.length + " seats can be booked.";
+}
+$("add").oninput = drawPreview;
+
+$("saved").onchange = () => {
+  const venue = venues[$("saved").value];
+  if (!venue) return;
+  for (const key of ["venue", "address", "map_link", "row_count", "per_row", "aisle_after", "blocked"])
+    $("add").elements[key].value = venue[key];
+  drawPreview();
+};
+
+$("add").onsubmit = async submit => {
+  submit.preventDefault();
+  const form = submit.target, answer = await ask("add_event", fields(form));
+  $("add-note").textContent = answer.ok ? "Event published. Students can see it on the Events page." : answer.message;
+  $("add-note").className = answer.ok ? "note" : "note bad";
+  if (answer.ok) { form.reset(); drawPreview(); loadDashboard(); }
+};
+
+show();
+</script></body></html>
